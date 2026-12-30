@@ -140,15 +140,20 @@
   }
 
   function load() {
-    var url = DOCS + '/products?key=' + encodeURIComponent(KEY) + '&pageSize=300';
-    return fetch(url).then(function (r) { return r.json(); }).then(function (j) {
-      if (j.error) { throw new Error(j2msg(j)); }
-      var list = (j.documents || []).map(decode);
-      list.sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
-      cacheSet(list);
-      cloud('update', list);
-      return list;
-    });
+    /* runQuery, not the collection listing: the rules allow the query but refuse the list endpoint */
+    var url = DOCS + ':runQuery?key=' + encodeURIComponent(KEY);
+    var body = JSON.stringify({ structuredQuery: { from: [{ collectionId: 'products' }], limit: 300 } });
+    return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body })
+      .then(function (r) { return r.json(); }).then(function (j) {
+        var err = (j && j.error) || (Array.isArray(j) && j[0] && j[0].error);
+        if (err) { throw new Error(j2msg({ error: err })); }
+        var list = (j || []).filter(function (row) { return row && row.document; })
+                            .map(function (row) { return decode(row.document); });
+        list.sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
+        cacheSet(list);
+        cloud('update', list);
+        return list;
+      });
   }
 
   var native = {
